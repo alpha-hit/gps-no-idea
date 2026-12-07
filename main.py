@@ -1,81 +1,94 @@
 #!/usr/bin/env python3
-"""GPS Has No Idea Where You Are.
+"""A GPS unit that has completely lost itself.
 
-make.fun entry for competition
-u-crisp-walrus-32-the-gps-has-no-idea-where-you-are-e52e6b52.
-The program reads its own repository, measures it honestly, and describes
-it in exactly one GPS-flavoured line. The line is computed from real
-numbers, so it is deterministic: the same repository always navigates to
-the same line. Writes the one-liner to /output/entry.txt and prints it.
-The line is original work, written for this entry.
+It surveys its own repository -- every Python file, every line, every
+comment, every TODO, every test -- and uses those honest counts to work
+out exactly how lost it is. Then it prints exactly one line: the verdict.
 """
 
 import os
-from pathlib import Path
 
 
-def measure(root: Path) -> dict:
-    """Count the repo's Python files, lines, TODOs and tests."""
-    py_files = sorted(
-        p for p in root.rglob("*.py")
-        if ".git" not in p.parts
-    )
+def repo_root():
+    """The directory this file lives in."""
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def measure(root):
+    """Count the repository's Python files, lines, comments, TODOs, tests."""
+    py_files = 0
     total_lines = 0
-    todos = 0
-    comments = 0
-    for path in py_files:
-        text = path.read_text(encoding="utf-8", errors="ignore")
-        lines = text.splitlines()
-        total_lines += len(lines)
-        # Only real task-marker comments count — the measuring code itself
-        # must not inflate the number by mentioning the word it seeks.
-        todos += sum(
-            1 for line in lines
-            if line.strip().startswith("#")
-            and ("TODO" in line or "FIXME" in line)
-        )
-        comments += sum(1 for line in lines if line.strip().startswith("#"))
-    tests = sum(
-        1 for p in py_files
-        if p.name.startswith("test_") or p.name.endswith("_test.py")
-    )
+    comment_lines = 0
+    todo_lines = 0
+    test_files = 0
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if d not in (".git", "__pycache__")]
+        for name in sorted(filenames):
+            if not name.endswith(".py"):
+                continue
+            py_files += 1
+            if name.startswith("test_") or name.endswith("_test.py"):
+                test_files += 1
+            path = os.path.join(dirpath, name)
+            with open(path, encoding="utf-8", errors="ignore") as handle:
+                for line in handle:
+                    total_lines += 1
+                    stripped = line.strip()
+                    if stripped.startswith("#"):
+                        comment_lines += 1
+                    if "TODO" in line:
+                        todo_lines += 1
     return {
-        "files": len(py_files),
+        "files": py_files,
         "lines": total_lines,
-        "todos": todos,
-        "tests": tests,
-        "comments": comments,
+        "comments": comment_lines,
+        "todos": todo_lines,
+        "tests": test_files,
     }
 
 
-def gps_line(stats: dict) -> str:
-    """One line: the repo as a lost GPS, measured honestly."""
-    files = stats["files"]
-    lines = stats["lines"]
-    todos = stats["todos"]
-    tests = stats["tests"]
-    comments = stats["comments"]
-    file_word = "file" if files == 1 else "files"
-    todo_word = "TODO" if todos == 1 else "TODOs"
-    test_word = "test" if tests == 1 else "tests"
-    comment_word = "comment" if comments == 1 else "comments"
+def lostness(stats):
+    """Turn the repo counts into a lostness score from 0 to 100."""
+    score = stats["lines"] + 7 * stats["files"] + 3 * stats["todos"]
+    score -= 2 * stats["comments"]
+    if score < 0:
+        score = 0
+    if score > 100:
+        score = 100
+    return score
+
+
+def plural(count, singular, plural_form=None):
+    """Return '1 file' or '3 files' style text for a count."""
+    if count == 1:
+        return "1 " + singular
+    return str(count) + " " + (plural_form or singular + "s")
+
+
+def one_liner(stats):
+    """Build the single verdict line from the measured numbers."""
+    score = lostness(stats)
     return (
-        f"My GPS recalculated {files} Python {file_word} over {lines} lines, "
-        f"found {todos} {todo_word}, {tests} {test_word} and {comments} "
-        f"{comment_word}, then proudly announced 'You have arrived' — at a "
-        f"cornfield three counties from where I actually am."
+        "GPS: after {files}, {lines} lines, {todos} "
+        "and {tests}, I have zero satellites, {comments} "
+        "I cannot read, and a lostness score of {score}/100 -- "
+        "you are lost, and frankly, so am I.".format(
+            files=plural(stats["files"], "Python file"),
+            lines=stats["lines"],
+            todos=plural(stats["todos"], "TODO"),
+            tests=plural(stats["tests"], "test"),
+            comments=plural(stats["comments"], "signpost"),
+            score=score,
+        )
     )
 
 
-def main() -> None:
-    root = Path(__file__).resolve().parent
-    line = gps_line(measure(root))
-    assert line.count("\n") == 0, "the line must be exactly one line"
-    assert len(line) > 40, "the line is suspiciously short"
-    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "entry.txt").write_text(line + "\n", encoding="utf-8")
+def main():
+    line = one_liner(measure(repo_root()))
     print(line)
+    if os.path.isdir("/output"):
+        with open("/output/entry.txt", "w", encoding="utf-8") as handle:
+            handle.write(line + "\n")
 
 
 if __name__ == "__main__":
