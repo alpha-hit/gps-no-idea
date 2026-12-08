@@ -1,53 +1,46 @@
 #!/usr/bin/env python3
-"""GPS: confidently lost.
+"""GPS one-liner: the navigator that has no idea where you are.
 
-A tiny navigator that counts its own source code, then announces
-arrival somewhere it definitely is not. Deterministic: the same
-file always prints the same line, and the GPS is wrong every time.
+The GPS speaks with total confidence about a place that is not on any
+map. Every number in the printed line is counted from this very file,
+so the program counts its own confusion as it prints it.
 """
 
-import pathlib
+from pathlib import Path
 
 
-def count_source(path):
-    """Count the lines of this very file, by kind."""
-    text = path.read_text(encoding="utf-8")
+def count_source():
+    """Count this file's own lines, TODOs and comment lines."""
+    text = Path(__file__).read_text(encoding="utf-8")
     lines = text.splitlines()
-    code = [ln for ln in lines if ln.strip() and not ln.strip().startswith("#")]
-    comments = [ln for ln in lines if ln.strip().startswith("#")]
-    # Only comment lines can hold a TODO: the counting code itself
-    # mentions the word, and the GPS should not count its own mouth.
-    todos = sum(ln.upper().count("TODO") for ln in comments)
-    return {
-        "lines": len(lines),
-        "code": len(code),
-        "comments": len(comments),
-        "todos": todos,
-    }
+    total = len(lines)
+    todos = sum(1 for line in lines if "TODO" in line)
+    comments = sum(1 for line in lines if line.strip().startswith("#"))
+    return total, todos, comments
 
 
-def navigate(stats):
-    """Turn the file's own numbers into an arrival announcement.
+def build_line():
+    """Build the one line from the file's own numbers.
 
-    The GPS trusts its arithmetic completely. It should not.
+    TODO: the satellite count is lines // 9, so adding lines to this
+    file buys the GPS more satellites and even more misplaced confidence.
+    TODO: the recalculation count grows with every line, exactly like
+    a real GPS that recalculates instead of admitting it is lost.
     """
-    satellites = max(1, stats["lines"] // 9)
-    cornfields = stats["todos"] + 1
-    cows = 1
-    roads = 0
+    total, todos, comments = count_source()
+    satellites = total // 9
+    recalculations = total + todos
     return (
-        "You have arrived at your destination: "
-        f"{cornfields} cornfields, {roads} roads, {cows} cow, "
-        f"and {satellites} satellites all insisting this is correct."
+        f"You are not lost -- after {recalculations} recalculations, "
+        f"{satellites} satellites agree: this cornfield was always "
+        f"your destination, and the map is wrong."
     )
 
 
 def main():
-    stats = count_source(pathlib.Path(__file__))
-    print(navigate(stats))
+    """Print exactly one line: the GPS, confidently wrong."""
+    print(build_line())
 
 
 if __name__ == "__main__":
     main()
-
-# TODO: ask the cow for directions.
